@@ -250,6 +250,8 @@ export async function getFleetDataAction() {
           eveningCollection: l.eveningCollection,
           fuelCost: l.fuelCost,
           tollFees: l.tollAndLineFees,
+          roadFees: l.roadFees ?? l.tollAndLineFees,
+          standFees: l.standFees ?? 0,
           commission: l.conductorCommission + l.driverCommission,
           conductorCommission: l.conductorCommission,
           driverCommission: l.driverCommission,
@@ -433,6 +435,8 @@ export interface RouteLogInput {
   eveningCollection: number;
   fuelCost: number;
   tollAndLineFees: number;
+  roadFees?: number;
+  standFees?: number;
   kmRun?: number | string;
   fuelLiters?: number | string;
   otherExpenses?: number | string;
@@ -445,7 +449,13 @@ async function routeLogData(input: RouteLogInput) {
 
   const morning = num(input.morningCollection);
   const evening = num(input.eveningCollection);
-  const values = [morning, evening, num(input.fuelCost), num(input.tollAndLineFees), num(input.otherExpenses)];
+  const roadFees = input.roadFees !== undefined ? num(input.roadFees) : num(input.tollAndLineFees);
+  const standFees = input.standFees !== undefined ? num(input.standFees) : 0;
+  const tollAndLineFees =
+    input.roadFees !== undefined || input.standFees !== undefined
+      ? Number((roadFees + standFees).toFixed(2))
+      : num(input.tollAndLineFees);
+  const values = [morning, evening, num(input.fuelCost), roadFees, standFees, tollAndLineFees, num(input.otherExpenses)];
   if (values.some((v) => v < 0)) throw new Error("Amounts cannot be negative.");
 
   const settings = await loadSettings();
@@ -457,7 +467,9 @@ async function routeLogData(input: RouteLogInput) {
     morningCollection: morning,
     eveningCollection: evening,
     fuelCost: num(input.fuelCost),
-    tollAndLineFees: num(input.tollAndLineFees),
+    tollAndLineFees,
+    roadFees,
+    standFees,
     conductorCommission: Number(((gross * settings.conductorCommissionPct) / 100).toFixed(2)),
     driverCommission: Number(((gross * settings.driverCommissionPct) / 100).toFixed(2)),
     kmRun: optNum(input.kmRun),
@@ -506,6 +518,74 @@ export async function deleteRouteLogAction(id: string): Promise<ActionResult<voi
     await prisma.dailyRouteLog.delete({ where: { id } });
     revalidatePath("/");
     return { success: true, data: undefined };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+/**
+ * Updates or creates a bus's trip expenses (fuel, road, stand, other) for a day
+ * without overwriting its cash collection if a log already exists.
+ */
+export async function upsertTripExpensesAction(input: {
+  busId: string;
+  date: string;
+  fuelCost: number;
+  roadFees: number;
+  standFees: number;
+  otherExpenses: number;
+  notes?: string;
+}): Promise<ActionResult<{ id: string }>> {
+  try {
+    await requireUser();
+    const bus = await prisma.busVehicle.findUnique({ where: { id: input.busId } });
+    if (!bus) return { success: false, error: "Select a valid bus." };
+    const date = toDayDate(input.date);
+    const fuelCost = Math.max(0, num(input.fuelCost));
+    const roadFees = Math.max(0, num(input.roadFees));
+    const standFees = Math.max(0, num(input.standFees));
+    const otherExpenses = Math.max(0, num(input.otherExpenses));
+    const tollAndLineFees = Number((roadFees + standFees).toFixed(2));
+
+    const existing = await prisma.dailyRouteLog.findUnique({
+      where: { busId_date: { busId: bus.id, date } },
+    });
+
+    if (existing) {
+      await prisma.dailyRouteLog.update({
+        where: { id: existing.id },
+        data: {
+          fuelCost,
+          roadFees,
+          standFees,
+          tollAndLineFees,
+          otherExpenses,
+          notes: optStr(input.notes) ?? existing.notes,
+        },
+      });
+      revalidatePath("/");
+      return { success: true, data: { id: existing.id } };
+    }
+
+    const created = await prisma.dailyRouteLog.create({
+      data: {
+        busId: bus.id,
+        routeName: bus.routeName,
+        date,
+        morningCollection: 0,
+        eveningCollection: 0,
+        fuelCost,
+        roadFees,
+        standFees,
+        tollAndLineFees,
+        conductorCommission: 0,
+        driverCommission: 0,
+        otherExpenses,
+        notes: optStr(input.notes),
+      },
+    });
+    revalidatePath("/");
+    return { success: true, data: { id: created.id } };
   } catch (error) {
     return fail(error);
   }

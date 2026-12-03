@@ -27,6 +27,8 @@ export interface RouteLog {
   eveningCollection: number;
   fuelCost: number;
   tollFees: number;
+  roadFees?: number;
+  standFees?: number;
   commission: number;
   conductorCommission?: number;
   driverCommission?: number;

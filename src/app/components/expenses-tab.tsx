@@ -25,7 +25,6 @@ export default function ExpensesTab({
   const [busFilter, setBusFilter] = useState("");
   const [search, setSearch] = useState("");
 
-  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | null>(null);
   const [form, setForm] = useState({ date: todayStr, category: expenseCategories[0] || "Other", description: "", amount: "", paidTo: "", busId: "" });
   const [saving, setSaving] = useState(false);
@@ -62,17 +61,16 @@ export default function ExpensesTab({
     return expenses.filter((e) => e.date.startsWith(prev)).reduce((s, e) => s + e.amount, 0);
   }, [expenses, month]);
 
-  const openAdd = () => {
+  const resetForm = () => {
     setEditing(null);
     setForm({ date: todayStr, category: expenseCategories[0] || "Other", description: "", amount: "", paidTo: "", busId: "" });
     setError("");
-    setOpen(true);
   };
   const openEdit = (e: Expense) => {
     setEditing(e);
     setForm({ date: e.date, category: e.category, description: e.description, amount: String(e.amount), paidTo: e.paidTo, busId: e.busId || "" });
     setError("");
-    setOpen(true);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const save = async (ev: React.FormEvent) => {
@@ -84,7 +82,7 @@ export default function ExpensesTab({
     setSaving(false);
     if (!res.success) return setError(res.error);
     await onChanged();
-    setOpen(false);
+    resetForm();
   };
 
   const remove = async (e: Expense) => {
@@ -110,7 +108,7 @@ export default function ExpensesTab({
     setSavingCats(false);
     if (!res.success) return alert(res.error);
     setNewCat("");
-    if (open) setForm((f) => ({ ...f, category: name }));
+    setForm((f) => ({ ...f, category: name }));
     await onChanged();
   };
 
@@ -149,10 +147,75 @@ export default function ExpensesTab({
           <button onClick={exportCSV} className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700">
             ⬇ CSV
           </button>
-          <button onClick={openAdd} className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 shadow-md shadow-amber-500/20">
-            + Add Expense
-          </button>
         </div>
+      </div>
+
+      {/* Inline Add / Edit Operating Expense directly under header */}
+      <div className={`rounded-2xl border p-5 space-y-4 ${editing ? "border-amber-500/40 bg-slate-900" : "border-slate-800 bg-slate-900/60"}`}>
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-white">
+            {editing ? `Edit Expense — ${editing.description}` : "Add Operating Expense"}
+          </h3>
+          {editing && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-700"
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
+        {error && <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{error}</div>}
+        <form onSubmit={save} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <div>
+            <label className="text-xs font-semibold text-slate-300">Date</label>
+            <input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={input} />
+          </div>
+          <div>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-300">Category</label>
+              <button
+                type="button"
+                onClick={() => setManageCats((v) => !v)}
+                className="text-[11px] font-semibold text-amber-400 hover:underline"
+              >
+                {manageCats ? "Done" : "+ Add / Del"}
+              </button>
+            </div>
+            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={input}>
+              {(expenseCategories.includes(form.category) ? expenseCategories : [...expenseCategories, form.category]).map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-300">Description</label>
+            <input required value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={input} placeholder="e.g. Insurance renewal" />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-300">Amount (Rs.)</label>
+            <input type="number" step="0.01" min="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={input} placeholder="0.00" />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-300">Bus (optional)</label>
+            <select value={form.busId} onChange={(e) => setForm({ ...form, busId: e.target.value })} className={input}>
+              <option value="">General / all buses</option>
+              {buses.map((b) => (
+                <option key={b.id} value={b.id}>{b.regNumber}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <label className="text-xs font-semibold text-slate-300">Paid To</label>
+              <input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} className={input} placeholder="Optional" />
+            </div>
+            <button type="submit" disabled={saving} className="self-end rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap">
+              {saving ? "Saving..." : editing ? "Save" : "+ Add"}
+            </button>
+          </div>
+        </form>
       </div>
 
       {manageCats && (
@@ -223,7 +286,7 @@ export default function ExpensesTab({
         </div>
       </div>
 
-      <div className={open ? "grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start" : ""}>
+      <div>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
           <h3 className="text-sm font-bold text-white">By Category</h3>
@@ -301,70 +364,6 @@ export default function ExpensesTab({
           </div>
         </div>
         </div>
-
-        {open && (
-          <div className="order-first lg:order-last rounded-2xl border border-amber-500/30 bg-slate-900 p-5 shadow-xl space-y-4 lg:sticky lg:top-20">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-white">{editing ? "Edit Expense" : "Add Operating Expense"}</h3>
-              <button onClick={() => setOpen(false)} className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white">✕ Close</button>
-            </div>
-            {error && <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{error}</div>}
-            <form onSubmit={save} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-xs font-semibold text-slate-300">Date</label>
-                  <input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={input} />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-300">Amount (LKR)</label>
-                  <input type="number" step="0.01" min="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={input} placeholder="0.00" />
-                </div>
-              </div>
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-300">Category</label>
-                  <button
-                    type="button"
-                    onClick={() => setManageCats((v) => !v)}
-                    className="text-[11px] font-semibold text-amber-400 hover:underline"
-                  >
-                    {manageCats ? "Done" : "+ Add / Delete"}
-                  </button>
-                </div>
-                <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={input}>
-                  {(expenseCategories.includes(form.category) ? expenseCategories : [...expenseCategories, form.category]).map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-300">Description</label>
-                <input required value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={input} placeholder="e.g. Annual comprehensive insurance renewal" />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-xs font-semibold text-slate-300">Bus (optional)</label>
-                  <select value={form.busId} onChange={(e) => setForm({ ...form, busId: e.target.value })} className={input}>
-                    <option value="">General / whole fleet</option>
-                    {buses.map((b) => (
-                      <option key={b.id} value={b.id}>{b.regNumber}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-300">Paid To (optional)</label>
-                  <input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} className={input} placeholder="e.g. Sri Lanka Insurance" />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setOpen(false)} className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700">Cancel</button>
-                <button type="submit" disabled={saving} className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50">
-                  {saving ? "Saving..." : editing ? "Save Changes" : "Save Expense"}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
       </div>
     </div>
   );

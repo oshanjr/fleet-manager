@@ -41,6 +41,7 @@ import {
   downloadCSV,
 } from "@/lib/fleet-calc";
 import { todayLK, addDays } from "@/lib/dates";
+import DayExpensesTab from "./components/day-expenses-tab";
 import EmployeesTab from "./components/employees-tab";
 import ExpensesTab from "./components/expenses-tab";
 import ReportsTab from "./components/reports-tab";
@@ -69,7 +70,7 @@ export default function FleetDashboardClient({
   const router = useRouter();
   const [currentUser] = useState<SessionUser>(initialUser);
 
-  type TabId = "overview" | "analytics" | "buses" | "logs" | "maintenance" | "crew" | "expenses" | "reports" | "sync";
+  type TabId = "overview" | "analytics" | "buses" | "logs" | "maintenance" | "crew" | "expenses" | "day-expenses" | "reports" | "sync";
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [prevTab, setPrevTab] = useState<TabId>("overview");
 
@@ -156,7 +157,7 @@ export default function FleetDashboardClient({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const hash = window.location.hash.replace("#", "") as TabId;
-    const validTabs: TabId[] = ["overview", "analytics", "buses", "logs", "maintenance", "crew", "expenses", "reports", "sync"];
+    const validTabs: TabId[] = ["overview", "analytics", "buses", "logs", "maintenance", "crew", "expenses", "day-expenses", "reports", "sync"];
     const initialTab = validTabs.includes(hash) ? hash : "overview";
     if (initialTab !== "overview") {
       setActiveTab(initialTab);
@@ -593,7 +594,8 @@ export default function FleetDashboardClient({
   const [logMorning, setLogMorning] = useState("");
   const [logEvening, setLogEvening] = useState("");
   const [logFuel, setLogFuel] = useState("");
-  const [logTolls, setLogTolls] = useState("");
+  const [logRoadFees, setLogRoadFees] = useState("");
+  const [logStandFees, setLogStandFees] = useState("");
   const [logKmRun, setLogKmRun] = useState("");
   const [logFuelLiters, setLogFuelLiters] = useState("");
   const [logOtherExpenses, setLogOtherExpenses] = useState("");
@@ -607,7 +609,8 @@ export default function FleetDashboardClient({
     setLogMorning("");
     setLogEvening("");
     setLogFuel("");
-    setLogTolls("");
+    setLogRoadFees("");
+    setLogStandFees("");
     setLogKmRun("");
     setLogFuelLiters("");
     setLogOtherExpenses("");
@@ -622,7 +625,8 @@ export default function FleetDashboardClient({
     setLogMorning((log.morningCollection + log.eveningCollection).toString());
     setLogEvening("0");
     setLogFuel(log.fuelCost.toString());
-    setLogTolls(log.tollFees.toString());
+    setLogRoadFees((log.roadFees ?? log.tollFees).toString());
+    setLogStandFees((log.standFees ?? 0).toString());
     setLogKmRun(log.kmRun ? log.kmRun.toString() : "");
     setLogFuelLiters(log.fuelLiters ? log.fuelLiters.toString() : "");
     setLogOtherExpenses(log.otherExpenses ? log.otherExpenses.toString() : "");
@@ -641,7 +645,9 @@ export default function FleetDashboardClient({
         morningCollection: Number(logMorning) || 0,
         eveningCollection: 0,
         fuelCost: Number(logFuel) || 0,
-        tollAndLineFees: Number(logTolls) || 0,
+        roadFees: Number(logRoadFees) || 0,
+        standFees: Number(logStandFees) || 0,
+        tollAndLineFees: (Number(logRoadFees) || 0) + (Number(logStandFees) || 0),
         kmRun: logKmRun,
         fuelLiters: logFuelLiters,
         otherExpenses: logOtherExpenses,
@@ -679,7 +685,7 @@ export default function FleetDashboardClient({
     const conductorComm = (gross * settings.conductorCommissionPct) / 100;
     const comm = driverComm + conductorComm;
     const fuel = Number(logFuel) || 0;
-    const tolls = Number(logTolls) || 0;
+    const tolls = (Number(logRoadFees) || 0) + (Number(logStandFees) || 0);
     const other = Number(logOtherExpenses) || 0;
     const totalExp = fuel + tolls + other + comm;
     const net = gross - totalExp;
@@ -695,7 +701,7 @@ export default function FleetDashboardClient({
       kmPerLiter: liters > 0 ? km / liters : 0,
       costPerKm: km > 0 ? totalExp / km : 0,
     };
-  }, [logMorning, logEvening, logFuel, logTolls, logOtherExpenses, logKmRun, logFuelLiters, settings]);
+  }, [logMorning, logEvening, logFuel, logRoadFees, logStandFees, logOtherExpenses, logKmRun, logFuelLiters, settings]);
 
   // ============================================================================
   // VEHICLE MAINTENANCE & BUDGETING STATE (ADD, EDIT, DELETE, BUDGET)
@@ -977,6 +983,7 @@ export default function FleetDashboardClient({
       title: "Daily Work",
       items: [
         { id: "logs", label: "Daily Cash & Trips", icon: "📋" },
+        { id: "day-expenses", label: "All Day Expenses", icon: "💸" },
         { id: "maintenance", label: "Repairs & Service", icon: "🔧" },
         { id: "expenses", label: "Other Expenses", icon: "🧾" },
       ],
@@ -1158,6 +1165,21 @@ export default function FleetDashboardClient({
         {/* ============================================================== */}
         {/* TAB: OPERATING EXPENSES */}
         {/* ============================================================== */}
+        {activeTab === "day-expenses" && (
+          <DayExpensesTab
+            buses={buses}
+            routeLogs={routeLogs}
+            maintenanceRecords={maintenanceRecords}
+            expenses={expenses}
+            crewRoster={crewRoster}
+            employees={employees}
+            salaryPayments={salaryPayments}
+            expenseCategories={expenseCategories}
+            todayStr={todayStr}
+            onChanged={loadData}
+          />
+        )}
+
         {activeTab === "expenses" && (
           <ExpensesTab
             expenses={expenses}
@@ -1907,13 +1929,13 @@ export default function FleetDashboardClient({
                 </button>
 
                 <button
-                  onClick={() => navigateTo("expenses")}
+                  onClick={() => navigateTo("day-expenses")}
                   className="flex flex-col items-start justify-between gap-2 rounded-xl border border-slate-700 bg-slate-800 p-4 text-left text-slate-100 font-semibold hover:bg-slate-700 active:scale-[0.98] transition-all min-h-[96px]"
                 >
-                  <span className="text-xl">🧾</span>
+                  <span className="text-xl">💸</span>
                   <div>
-                    <div className="text-xs sm:text-sm leading-tight">Other Expenses</div>
-                    <div className="text-[10px] font-normal text-slate-400 mt-0.5">Licence, rent, bills</div>
+                    <div className="text-xs sm:text-sm leading-tight">All Day Expenses</div>
+                    <div className="text-[10px] font-normal text-slate-400 mt-0.5">Pay &amp; manage all costs</div>
                   </div>
                 </button>
 
@@ -2511,7 +2533,7 @@ export default function FleetDashboardClient({
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       <div>
                         <label className="text-xs font-semibold text-slate-300">Fuel Cost (Rs.)</label>
                         <input
@@ -2525,14 +2547,26 @@ export default function FleetDashboardClient({
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-semibold text-slate-300">Road &amp; Stand Fees (Rs.)</label>
+                        <label className="text-xs font-semibold text-slate-300">Road Fees (Rs.)</label>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
-                          value={logTolls}
-                          onChange={(e) => setLogTolls(e.target.value)}
-                          placeholder="1200.00"
+                          value={logRoadFees}
+                          onChange={(e) => setLogRoadFees(e.target.value)}
+                          placeholder="600.00"
+                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold text-slate-300">Stand Fees (Rs.)</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={logStandFees}
+                          onChange={(e) => setLogStandFees(e.target.value)}
+                          placeholder="600.00"
                           className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
                         />
                       </div>

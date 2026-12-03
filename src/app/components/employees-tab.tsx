@@ -385,9 +385,9 @@ export default function EmployeesTab({
       setError(res.error);
       return;
     }
-    setEmpModalOpen(false);
     await onChanged();
     flashNotice(editingEmp ? "Employee updated." : "Employee added to roster.");
+    openAddEmployee();
   };
 
   const handleDeleteEmployee = async (emp: Employee) => {
@@ -511,6 +511,8 @@ export default function EmployeesTab({
       role: attForm.role,
       dailyWage: Number(attForm.dailyWage) || 0,
       advanceTaken: Number(attForm.advanceTaken) || 0,
+      turnsCompleted: Number(attForm.turnsCompleted) || 0,
+      fullTurnBonus: Number(attForm.fullTurnBonus) || 0,
       busId: attForm.busId || undefined,
       date: attForm.date,
       status: attForm.status,
@@ -564,6 +566,7 @@ export default function EmployeesTab({
 
   const openPaySalaryModal = (emp?: Employee) => {
     closeAllPanels();
+    setSubTab("payments");
     setEditingPay(null);
     setError("");
     const targetEmp = emp || employees.find((e) => e.isActive) || employees[0];
@@ -638,9 +641,9 @@ export default function EmployeesTab({
       setError(res.error);
       return;
     }
-    setPayModalOpen(false);
     await onChanged();
     flashNotice(editingPay ? "Salary payment updated." : "Salary payment recorded.");
+    openPaySalaryModal();
   };
 
   const handleDeletePayment = async (p: SalaryPayment) => {
@@ -689,18 +692,6 @@ export default function EmployeesTab({
               className="bg-transparent text-white focus:outline-none"
             />
           </div>
-          <button
-            onClick={openAddEmployee}
-            className="rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400"
-          >
-            + Add Staff
-          </button>
-          <button
-            onClick={() => openPaySalaryModal()}
-            className="rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
-          >
-            💵 Pay Salary
-          </button>
         </div>
       </div>
 
@@ -763,7 +754,7 @@ export default function EmployeesTab({
       </div>
 
       {/* Main Content + Side Panel Layout */}
-      <div className={empModalOpen || attModalOpen || payModalOpen ? "grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start" : ""}>
+      <div className={subTab === "roster" || subTab === "payments" || attModalOpen ? "grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start" : ""}>
         <div className="min-w-0">
       {/* SUB-TAB 1: EMPLOYEES & SALARY SETUP */}
       {subTab === "roster" && (
@@ -1293,12 +1284,6 @@ export default function EmployeesTab({
               >
                 Export CSV
               </button>
-              <button
-                onClick={() => openPaySalaryModal()}
-                className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
-              >
-                + Record Salary Payment
-              </button>
             </div>
           </div>
 
@@ -1371,25 +1356,27 @@ export default function EmployeesTab({
       )}
         </div>
 
-      {/* SIDE PANEL: ADD / EDIT EMPLOYEE */}
-      {empModalOpen && (
+      {/* SIDE PANEL: ADD / EDIT EMPLOYEE (always visible in Staff & Pay) */}
+      {subTab === "roster" && (
         <div className="order-first lg:order-last rounded-2xl border border-amber-500/30 bg-slate-900 p-5 shadow-xl space-y-4 lg:sticky lg:top-20">
           <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
               <h3 className="text-base font-bold text-white">
-                {editingEmp ? `Edit Employee — ${editingEmp.name}` : "Add New Employee"}
+                {editingEmp ? `Edit Staff — ${editingEmp.name}` : "Add New Employee"}
               </h3>
               <p className="mt-0.5 text-xs text-slate-400">
-                Set role, salary rate (daily or monthly), and default bus assignment.
+                Set role, pay rate (per turn, daily, or monthly), and bus.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setEmpModalOpen(false)}
-              className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
-              ✕ Close
-            </button>
+            {editingEmp && (
+              <button
+                type="button"
+                onClick={openAddEmployee}
+                className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                Cancel Edit
+              </button>
+            )}
           </div>
           <div>
             {error && (
@@ -1702,7 +1689,32 @@ export default function EmployeesTab({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs text-slate-400">Daily Wage (Rs.)</label>
+                  <label className="text-xs text-slate-400">Turns Done</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={attForm.turnsCompleted}
+                    onChange={(e) => setAttForm({ ...attForm, turnsCompleted: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400">Full-Turn Bonus (Rs.)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="50"
+                    value={attForm.fullTurnBonus}
+                    onChange={(e) => setAttForm({ ...attForm, fullTurnBonus: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-slate-400">Total Pay (Rs.)</label>
                   <input
                     type="number"
                     min="0"
@@ -1744,8 +1756,8 @@ export default function EmployeesTab({
         </div>
       )}
 
-      {/* SIDE PANEL: PAY SALARY */}
-      {payModalOpen && (
+      {/* SIDE PANEL: PAY SALARY (always visible in Pay History) */}
+      {subTab === "payments" && (
         <div className="order-first lg:order-last rounded-2xl border border-emerald-500/30 bg-slate-900 p-5 shadow-xl space-y-4 lg:sticky lg:top-20">
           <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
@@ -1753,16 +1765,18 @@ export default function EmployeesTab({
                 {editingPay ? "Edit Salary Payment" : "Pay Employee Salary"}
               </h3>
               <p className="mt-0.5 text-xs text-slate-400">
-                Auto-calculates attendance wages earned minus advances & prior payments for the period.
+                Auto-calculates wages earned minus advances &amp; prior payments.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setPayModalOpen(false)}
-              className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
-              ✕ Close
-            </button>
+            {editingPay && (
+              <button
+                type="button"
+                onClick={() => openPaySalaryModal()}
+                className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                Cancel Edit
+              </button>
+            )}
           </div>
           <div>
             {error && (

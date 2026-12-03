@@ -77,6 +77,8 @@ model DailyRouteLog {
   eveningCollection   Float
   fuelCost            Float
   tollAndLineFees     Float
+  roadFees            Float?
+  standFees           Float?
   conductorCommission Float
   driverCommission    Float
   kmRun               Float?

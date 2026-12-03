@@ -11,12 +11,24 @@ import { formatLKR } from "@/lib/fleet-calc";
 const inputCls =
   "mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none";
 
+interface StaffOption {
+  id: string;
+  name: string;
+  role: "DRIVER" | "CONDUCTOR";
+  busId: string | null;
+  salaryType: "PER_TURN" | "DAILY" | "MONTHLY";
+  baseSalary: number;
+  fullTurnBonus: number;
+}
+
 interface StaffReceipt {
   id: string;
   date: string;
   turnCollections: number[];
   totalCollection: number;
   fuelCost: number;
+  driverId: string;
+  conductorId: string;
   driverPay: number;
   conductorPay: number;
   standFees: number;
@@ -47,11 +59,15 @@ export default function StaffReceiptPortal({ initialUser }: { initialUser: Sessi
     turnsPerDay: number;
   } | null>(null);
   const [receipts, setReceipts] = useState<StaffReceipt[]>([]);
+  const [drivers, setDrivers] = useState<StaffOption[]>([]);
+  const [conductors, setConductors] = useState<StaffOption[]>([]);
 
   // Receipt form state
   const [date, setDate] = useState(todayStr);
   const [turns, setTurns] = useState<string[]>(["", "", "", "", "", ""]);
   const [fuelCost, setFuelCost] = useState("");
+  const [driverId, setDriverId] = useState("");
+  const [conductorId, setConductorId] = useState("");
   const [driverPay, setDriverPay] = useState("");
   const [conductorPay, setConductorPay] = useState("");
   const [standFees, setStandFees] = useState(""); // T. Keeper
@@ -72,14 +88,22 @@ export default function StaffReceiptPortal({ initialUser }: { initialUser: Sessi
     }
     setEmployee(res.data.employee);
     setBus(res.data.bus);
+    setDrivers(res.data.drivers);
+    setConductors(res.data.conductors);
     setReceipts(res.data.receipts);
+
+    const busId = res.data.bus?.id;
+    const assignedDriver = res.data.drivers.find((d) => d.busId === busId);
+    const assignedConductor = res.data.conductors.find((c) => c.busId === busId);
 
     const targetLen = Math.max(res.data.bus?.turnsPerDay ?? 6, 2);
     const todayRec = res.data.receipts.find((r) => r.date === date);
     if (todayRec) {
-      fillFormFromReceipt(todayRec, targetLen);
+      fillFormFromReceipt(todayRec, targetLen, assignedDriver?.id || "", assignedConductor?.id || "");
     } else {
       setTurns(makeBlankTurns(targetLen));
+      setDriverId(assignedDriver?.id || "");
+      setConductorId(assignedConductor?.id || "");
     }
   };
 
@@ -88,7 +112,12 @@ export default function StaffReceiptPortal({ initialUser }: { initialUser: Sessi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fillFormFromReceipt = (r: StaffReceipt, minTurns = 2) => {
+  const fillFormFromReceipt = (
+    r: StaffReceipt,
+    minTurns = 2,
+    fallbackDriverId?: string,
+    fallbackConductorId?: string
+  ) => {
     setDate(r.date);
     const len = Math.max(r.turnCollections.length, minTurns);
     const arr = Array.from({ length: len }, (_, i) =>
@@ -96,6 +125,12 @@ export default function StaffReceiptPortal({ initialUser }: { initialUser: Sessi
     );
     setTurns(arr);
     setFuelCost(r.fuelCost ? String(r.fuelCost) : "");
+    setDriverId(
+      r.driverId || fallbackDriverId || drivers.find((d) => d.busId === bus?.id)?.id || ""
+    );
+    setConductorId(
+      r.conductorId || fallbackConductorId || conductors.find((c) => c.busId === bus?.id)?.id || ""
+    );
     setDriverPay(r.driverPay ? String(r.driverPay) : "");
     setConductorPay(r.conductorPay ? String(r.conductorPay) : "");
     setStandFees(r.standFees ? String(r.standFees) : "");
@@ -114,6 +149,8 @@ export default function StaffReceiptPortal({ initialUser }: { initialUser: Sessi
     } else {
       setTurns(makeBlankTurns(targetLen));
       setFuelCost("");
+      setDriverId(drivers.find((d) => d.busId === bus?.id)?.id || "");
+      setConductorId(conductors.find((c) => c.busId === bus?.id)?.id || "");
       setDriverPay("");
       setConductorPay("");
       setStandFees("");
@@ -145,6 +182,8 @@ export default function StaffReceiptPortal({ initialUser }: { initialUser: Sessi
       date,
       turnCollections: turns.map((v) => Number(v) || 0),
       fuelCost: Number(fuelCost) || 0,
+      driverId: driverId || undefined,
+      conductorId: conductorId || undefined,
       driverPay: Number(driverPay) || 0,
       conductorPay: Number(conductorPay) || 0,
       standFees: Number(standFees) || 0,
@@ -280,6 +319,41 @@ export default function StaffReceiptPortal({ initialUser }: { initialUser: Sessi
               {/* Expenses matching Receipt */}
               <div className="space-y-3 border-t border-slate-800 pt-4">
                 <h2 className="text-sm font-bold text-white">Day Expenses (Rs.)</h2>
+
+                {/* Auto-selected Assigned Driver & Conductor */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-slate-300 font-semibold">Driver (Assigned)</label>
+                    <select
+                      value={driverId}
+                      onChange={(e) => setDriverId(e.target.value)}
+                      className={inputCls}
+                    >
+                      <option value="">-- Select Driver --</option>
+                      {drivers.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} {d.busId === bus.id ? "★" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-300 font-semibold">Conductor (Assigned)</label>
+                    <select
+                      value={conductorId}
+                      onChange={(e) => setConductorId(e.target.value)}
+                      className={inputCls}
+                    >
+                      <option value="">-- Select Conductor --</option>
+                      {conductors.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} {c.busId === bus.id ? "★" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="text-xs text-slate-300 font-semibold">Diesel</label>

@@ -1310,13 +1310,41 @@ export async function getStaffPortalDataAction() {
       return { success: false as const, error: "Staff account not found or inactive." };
     }
 
-    const logs = emp.busId
-      ? await prisma.dailyRouteLog.findMany({
-          where: { busId: emp.busId },
-          orderBy: { date: "desc" },
-          take: 60,
-        })
-      : [];
+    const [logs, busCrewLogs, activeStaff] = await Promise.all([
+      emp.busId
+        ? prisma.dailyRouteLog.findMany({
+            where: { busId: emp.busId },
+            orderBy: { date: "desc" },
+            take: 60,
+          })
+        : Promise.resolve([]),
+      emp.busId
+        ? prisma.crewAttendancePayroll.findMany({
+            where: { busId: emp.busId },
+            orderBy: { date: "desc" },
+            take: 200,
+          })
+        : Promise.resolve([]),
+      prisma.employee.findMany({
+        where: { isActive: true },
+        orderBy: { name: "asc" },
+        select: {
+          id: true,
+          name: true,
+          role: true,
+          busId: true,
+          salaryType: true,
+          baseSalary: true,
+          fullTurnBonus: true,
+        },
+      }),
+    ]);
+
+    const crewByDateRole = new Map<string, (typeof busCrewLogs)[number]>();
+    for (const c of busCrewLogs) {
+      const key = `${dayStr(c.date)}|${c.role}`;
+      if (!crewByDateRole.has(key)) crewByDateRole.set(key, c);
+    }
 
     return {
       success: true as const,
@@ -1335,22 +1363,31 @@ export async function getStaffPortalDataAction() {
               turnsPerDay: emp.bus.turnsPerDay ?? 2,
             }
           : null,
-        receipts: logs.map((l) => ({
-          id: l.id,
-          date: dayStr(l.date),
-          turnCollections:
-            l.turnCollections && l.turnCollections.length > 0
-              ? l.turnCollections
-              : [l.morningCollection + l.eveningCollection].filter((v) => v > 0),
-          totalCollection: l.morningCollection + l.eveningCollection,
-          fuelCost: l.fuelCost,
-          driverPay: l.driverCommission,
-          conductorPay: l.conductorCommission,
-          standFees: l.standFees ?? 0,
-          roadFees: l.roadFees ?? l.tollAndLineFees,
-          otherExpenses: l.otherExpenses ?? 0,
-          notes: l.notes ?? "",
-        })),
+        drivers: activeStaff.filter((s) => s.role === "DRIVER"),
+        conductors: activeStaff.filter((s) => s.role === "CONDUCTOR"),
+        receipts: logs.map((l) => {
+          const dStr = dayStr(l.date);
+          const drvCrew = crewByDateRole.get(`${dStr}|DRIVER`);
+          const condCrew = crewByDateRole.get(`${dStr}|CONDUCTOR`);
+          return {
+            id: l.id,
+            date: dStr,
+            turnCollections:
+              l.turnCollections && l.turnCollections.length > 0
+                ? l.turnCollections
+                : [l.morningCollection + l.eveningCollection].filter((v) => v > 0),
+            totalCollection: l.morningCollection + l.eveningCollection,
+            fuelCost: l.fuelCost,
+            driverId: drvCrew?.employeeId ?? "",
+            conductorId: condCrew?.employeeId ?? "",
+            driverPay: drvCrew ? drvCrew.dailyWage : l.driverCommission,
+            conductorPay: condCrew ? condCrew.dailyWage : l.conductorCommission,
+            standFees: l.standFees ?? 0,
+            roadFees: l.roadFees ?? l.tollAndLineFees,
+            otherExpenses: l.otherExpenses ?? 0,
+            notes: l.notes ?? "",
+          };
+        }),
       },
     };
   } catch (error) {
@@ -1362,6 +1399,8 @@ export interface StaffReceiptInput {
   date: string;
   turnCollections: number[];
   fuelCost: number;
+  driverId?: string;
+  conductorId?: string;
   driverPay: number;
   conductorPay: number;
   standFees: number;
@@ -1388,6 +1427,7 @@ export async function saveStaffReceiptAction(
     }
 
     const turns = (input.turnCollections || []).map((v) => Math.max(0, num(v)));
+    const turnsCompleted = turns.filter((v) => v > 0).length;
     const totalCollection = Number(turns.reduce((s, v) => s + v, 0).toFixed(2));
     const fuelCost = Math.max(0, num(input.fuelCost));
     const driverPay = Math.max(0, num(input.driverPay));
@@ -1398,14 +1438,72 @@ export async function saveStaffReceiptAction(
     const tollAndLineFees = Number((roadFees + standFees).toFixed(2));
     const date = toDayDate(input.date);
 
+    // Sync Driver & Conductor attendance + pay into CrewAttendancePayroll so Manager's Staff & Salaries,
+    // All Day Expenses, and Reports update automatically without double-counting in Net Profit.
+    const syncCrewAttendance = async (staffId: string | undefined, role: "DRIVER" | "CONDUCTOR", pay: number) => {
+      if (!staffId) return false;
+      const staff = await prisma.employee.findUnique({ where: { id: staffId } });
+      if (!staff) return false;
+
+      const targetTurns = emp.bus!.turnsPerDay ?? 2;
+      const fullTurnBonus =
+        (staff.fullTurnBonus ?? 0) > 0 && turnsCompleted >= targetTurns ? staff.fullTurnBonus : 0;
+      const status =
+        turnsCompleted === 0
+          ? ("PRESENT" as const)
+          : turnsCompleted >= targetTurns
+          ? ("PRESENT" as const)
+          : ("HALF_DAY" as const);
+
+      const existingCrew = await prisma.crewAttendancePayroll.findFirst({
+        where: { date, employeeId: staff.id },
+      });
+
+      if (existingCrew) {
+        await prisma.crewAttendancePayroll.update({
+          where: { id: existingCrew.id },
+          data: {
+            busId: emp.busId,
+            employeeName: staff.name,
+            role,
+            status,
+            turnsCompleted,
+            fullTurnBonus,
+            dailyWage: pay,
+            balanceOwed: Number((pay - existingCrew.advanceTaken).toFixed(2)),
+          },
+        });
+      } else {
+        await prisma.crewAttendancePayroll.create({
+          data: {
+            date,
+            employeeId: staff.id,
+            employeeName: staff.name,
+            role,
+            status,
+            turnsCompleted,
+            fullTurnBonus,
+            dailyWage: pay,
+            advanceTaken: 0,
+            balanceOwed: pay,
+            busId: emp.busId,
+          },
+        });
+      }
+      return true;
+    };
+
+    const syncedDriver = await syncCrewAttendance(input.driverId, "DRIVER", driverPay);
+    const syncedConductor = await syncCrewAttendance(input.conductorId, "CONDUCTOR", conductorPay);
+
     const data = {
       routeName: emp.bus.routeName,
       morningCollection: totalCollection,
       eveningCollection: 0,
       turnCollections: turns,
       fuelCost,
-      driverCommission: driverPay,
-      conductorCommission: conductorPay,
+      driverCommission: syncedDriver ? 0 : driverPay,
+      conductorCommission: syncedConductor ? 0 : conductorPay,
       standFees,
       roadFees,
       tollAndLineFees,

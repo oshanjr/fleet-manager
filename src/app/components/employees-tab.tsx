@@ -754,7 +754,7 @@ export default function EmployeesTab({
       </div>
 
       {/* Main Content + Side Panel Layout */}
-      <div className={subTab === "roster" || subTab === "payments" || attModalOpen ? "grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start" : ""}>
+      <div className={subTab === "roster" || attModalOpen ? "grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start" : ""}>
         <div className="min-w-0">
       {/* SUB-TAB 1: EMPLOYEES & SALARY SETUP */}
       {subTab === "roster" && (
@@ -1233,6 +1233,190 @@ export default function EmployeesTab({
       {/* SUB-TAB 3: SALARY PAYMENTS */}
       {subTab === "payments" && (
         <div className="space-y-4">
+          {/* Inline Pay Employee Salary Bar (matching Add Operating Expense Bar) */}
+          <div className={`rounded-2xl border p-5 space-y-4 ${editingPay ? "border-emerald-500/40 bg-slate-900" : "border-slate-800 bg-slate-900/60"}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-white">
+                  {editingPay ? `Edit Salary Payment — ${editingPay.employeeName}` : "Pay Employee Salary"}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Auto-calculates wages earned minus advances &amp; prior payments for the month.
+                </p>
+              </div>
+              {editingPay && (
+                <button
+                  type="button"
+                  onClick={() => openPaySalaryModal()}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-700"
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+            {error && (
+              <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-300">
+                {error}
+              </div>
+            )}
+            <form onSubmit={saveSalaryPayment} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+              <div>
+                <label className="text-xs font-semibold text-slate-300">Staff *</label>
+                <select
+                  required
+                  value={payForm.employeeId}
+                  onChange={(e) => {
+                    const empId = e.target.value;
+                    const b = computeMonthBreakdown(empId, payForm.periodMonth);
+                    setPayForm({
+                      ...payForm,
+                      employeeId: empId,
+                      grossEarned: String(b.gross),
+                      deductions: String(b.advances + b.alreadyPaid),
+                      netPaid: String(Math.max(0, b.recommendedNet + (Number(payForm.bonus) || 0))),
+                    });
+                  }}
+                  className={inputCls}
+                >
+                  <option value="">Select Staff...</option>
+                  {employees.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name} ({e.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-300">For Month *</label>
+                <input
+                  type="month"
+                  required
+                  value={payForm.periodMonth}
+                  onChange={(e) => {
+                    const m = e.target.value;
+                    const b = computeMonthBreakdown(payForm.employeeId, m);
+                    setPayForm({
+                      ...payForm,
+                      periodMonth: m,
+                      grossEarned: String(b.gross),
+                      deductions: String(b.advances + b.alreadyPaid),
+                      netPaid: String(Math.max(0, b.recommendedNet + (Number(payForm.bonus) || 0))),
+                    });
+                  }}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-300">Payment Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={payForm.paymentDate}
+                  onChange={(e) => setPayForm({ ...payForm, paymentDate: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-300">Method</label>
+                <select
+                  value={payForm.paymentMethod}
+                  onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}
+                  className={inputCls}
+                >
+                  <option value="Cash">Cash</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="Cheque">Cheque</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-300">Gross Earned (Rs.)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={payForm.grossEarned}
+                  onChange={(e) => {
+                    const gross = Number(e.target.value) || 0;
+                    const bonus = Number(payForm.bonus) || 0;
+                    const ded = Number(payForm.deductions) || 0;
+                    setPayForm({
+                      ...payForm,
+                      grossEarned: e.target.value,
+                      netPaid: String(Math.max(0, gross + bonus - ded)),
+                    });
+                  }}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-300">Bonus (Rs.)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={payForm.bonus}
+                  onChange={(e) => {
+                    const gross = Number(payForm.grossEarned) || 0;
+                    const bonus = Number(e.target.value) || 0;
+                    const ded = Number(payForm.deductions) || 0;
+                    setPayForm({
+                      ...payForm,
+                      bonus: e.target.value,
+                      netPaid: String(Math.max(0, gross + bonus - ded)),
+                    });
+                  }}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-300">Cut / Advances (Rs.)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={payForm.deductions}
+                  onChange={(e) => {
+                    const gross = Number(payForm.grossEarned) || 0;
+                    const bonus = Number(payForm.bonus) || 0;
+                    const ded = Number(e.target.value) || 0;
+                    setPayForm({
+                      ...payForm,
+                      deductions: e.target.value,
+                      netPaid: String(Math.max(0, gross + bonus - ded)),
+                    });
+                  }}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-emerald-400">Net Paid (Rs.) *</label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={payForm.netPaid}
+                  onChange={(e) => setPayForm({ ...payForm, netPaid: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-300">Notes</label>
+                <input
+                  value={payForm.notes}
+                  onChange={(e) => setPayForm({ ...payForm, notes: e.target.value })}
+                  className={inputCls}
+                  placeholder="Optional"
+                />
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                >
+                  {saving ? "Saving..." : editingPay ? "Save Changes" : "Confirm & Pay"}
+                </button>
+              </div>
+            </form>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3">
             <div className="flex flex-wrap items-center gap-3">
               <select
@@ -1749,214 +1933,6 @@ export default function EmployeesTab({
                   className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
                 >
                   {saving ? "Saving..." : "Save"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* SIDE PANEL: PAY SALARY (always visible in Pay History) */}
-      {subTab === "payments" && (
-        <div className="order-first lg:order-last rounded-2xl border border-emerald-500/30 bg-slate-900 p-5 shadow-xl space-y-4 lg:sticky lg:top-20">
-          <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
-            <div>
-              <h3 className="text-base font-bold text-white">
-                {editingPay ? "Edit Salary Payment" : "Pay Employee Salary"}
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Auto-calculates wages earned minus advances &amp; prior payments.
-              </p>
-            </div>
-            {editingPay && (
-              <button
-                type="button"
-                onClick={() => openPaySalaryModal()}
-                className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
-              >
-                Cancel Edit
-              </button>
-            )}
-          </div>
-          <div>
-            {error && (
-              <div className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-300">
-                {error}
-              </div>
-            )}
-            <form onSubmit={saveSalaryPayment} className="mt-4 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400">Employee *</label>
-                  <select
-                    required
-                    value={payForm.employeeId}
-                    onChange={(e) => {
-                      const empId = e.target.value;
-                      const b = computeMonthBreakdown(empId, payForm.periodMonth);
-                      setPayForm({
-                        ...payForm,
-                        employeeId: empId,
-                        grossEarned: String(b.gross),
-                        deductions: String(b.advances + b.alreadyPaid),
-                        netPaid: String(Math.max(0, b.recommendedNet + (Number(payForm.bonus) || 0))),
-                      });
-                    }}
-                    className={inputCls}
-                  >
-                    <option value="">Select Employee...</option>
-                    {employees.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.name} ({e.role})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400">Salary Period (Month) *</label>
-                  <input
-                    type="month"
-                    required
-                    value={payForm.periodMonth}
-                    onChange={(e) => {
-                      const m = e.target.value;
-                      const b = computeMonthBreakdown(payForm.employeeId, m);
-                      setPayForm({
-                        ...payForm,
-                        periodMonth: m,
-                        grossEarned: String(b.gross),
-                        deductions: String(b.advances + b.alreadyPaid),
-                        netPaid: String(Math.max(0, b.recommendedNet + (Number(payForm.bonus) || 0))),
-                      });
-                    }}
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400">Payment Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={payForm.paymentDate}
-                    onChange={(e) => setPayForm({ ...payForm, paymentDate: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400">Payment Method</label>
-                  <select
-                    value={payForm.paymentMethod}
-                    onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}
-                    className={inputCls}
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="Cheque">Cheque</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400">Gross Earned (Rs.)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={payForm.grossEarned}
-                    onChange={(e) => {
-                      const gross = Number(e.target.value) || 0;
-                      const bonus = Number(payForm.bonus) || 0;
-                      const ded = Number(payForm.deductions) || 0;
-                      setPayForm({
-                        ...payForm,
-                        grossEarned: e.target.value,
-                        netPaid: String(Math.max(0, gross + bonus - ded)),
-                      });
-                    }}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400">Bonus / Allowance (Rs.)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={payForm.bonus}
-                    onChange={(e) => {
-                      const gross = Number(payForm.grossEarned) || 0;
-                      const bonus = Number(e.target.value) || 0;
-                      const ded = Number(payForm.deductions) || 0;
-                      setPayForm({
-                        ...payForm,
-                        bonus: e.target.value,
-                        netPaid: String(Math.max(0, gross + bonus - ded)),
-                      });
-                    }}
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-slate-400">Deductions / Advances (Rs.)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={payForm.deductions}
-                    onChange={(e) => {
-                      const gross = Number(payForm.grossEarned) || 0;
-                      const bonus = Number(payForm.bonus) || 0;
-                      const ded = Number(e.target.value) || 0;
-                      setPayForm({
-                        ...payForm,
-                        deductions: e.target.value,
-                        netPaid: String(Math.max(0, gross + bonus - ded)),
-                      });
-                    }}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-emerald-400 font-semibold">Net Amount Paid (Rs.) *</label>
-                  <input
-                    type="number"
-                    min="0"
-                    required
-                    value={payForm.netPaid}
-                    onChange={(e) => setPayForm({ ...payForm, netPaid: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs text-slate-400">Notes</label>
-                <input
-                  value={payForm.notes}
-                  onChange={(e) => setPayForm({ ...payForm, notes: e.target.value })}
-                  className={inputCls}
-                  placeholder="e.g. October salary settlement"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setPayModalOpen(false)}
-                  className="rounded-lg border border-slate-700 px-4 py-2 text-xs text-slate-300 hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-                >
-                  {saving ? "Saving..." : editingPay ? "Save Changes" : "Confirm & Pay Salary"}
                 </button>
               </div>
             </form>

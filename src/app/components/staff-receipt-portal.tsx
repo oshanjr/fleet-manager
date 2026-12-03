@@ -320,37 +320,19 @@ export default function StaffReceiptPortal({ initialUser }: { initialUser: Sessi
               <div className="space-y-3 border-t border-slate-800 pt-4">
                 <h2 className="text-sm font-bold text-white">Day Expenses (Rs.)</h2>
 
-                {/* Auto-selected Assigned Driver & Conductor */}
+                {/* Locked Assigned Driver & Conductor (set by Manager only) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs text-slate-300 font-semibold">Driver (Assigned)</label>
-                    <select
-                      value={driverId}
-                      onChange={(e) => setDriverId(e.target.value)}
-                      className={inputCls}
-                    >
-                      <option value="">-- Select Driver --</option>
-                      {drivers.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name} {d.busId === bus.id ? "★" : ""}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5">
+                    <div className="text-[11px] font-semibold text-slate-400">Driver (Assigned)</div>
+                    <div className="mt-0.5 text-sm font-bold text-white">
+                      {drivers.find((d) => d.id === driverId)?.name || "Not Assigned"}
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-xs text-slate-300 font-semibold">Conductor (Assigned)</label>
-                    <select
-                      value={conductorId}
-                      onChange={(e) => setConductorId(e.target.value)}
-                      className={inputCls}
-                    >
-                      <option value="">-- Select Conductor --</option>
-                      {conductors.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} {c.busId === bus.id ? "★" : ""}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5">
+                    <div className="text-[11px] font-semibold text-slate-400">Conductor (Assigned)</div>
+                    <div className="mt-0.5 text-sm font-bold text-white">
+                      {conductors.find((c) => c.id === conductorId)?.name || "Not Assigned"}
+                    </div>
                   </div>
                 </div>
 

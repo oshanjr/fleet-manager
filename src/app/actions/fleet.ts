@@ -1493,8 +1493,20 @@ export async function saveStaffReceiptAction(
       return true;
     };
 
-    const syncedDriver = await syncCrewAttendance(input.driverId, "DRIVER", driverPay);
-    const syncedConductor = await syncCrewAttendance(input.conductorId, "CONDUCTOR", conductorPay);
+    // Always resolve the bus's assigned Driver and Conductor on the server (staff cannot override)
+    const [assignedDriver, assignedConductor] = await Promise.all([
+      prisma.employee.findFirst({
+        where: { isActive: true, busId: emp.busId, role: "DRIVER" },
+        orderBy: { updatedAt: "desc" },
+      }),
+      prisma.employee.findFirst({
+        where: { isActive: true, busId: emp.busId, role: "CONDUCTOR" },
+        orderBy: { updatedAt: "desc" },
+      }),
+    ]);
+
+    const syncedDriver = await syncCrewAttendance(assignedDriver?.id, "DRIVER", driverPay);
+    const syncedConductor = await syncCrewAttendance(assignedConductor?.id, "CONDUCTOR", conductorPay);
 
     const data = {
       routeName: emp.bus.routeName,

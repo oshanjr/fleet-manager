@@ -29,6 +29,7 @@ export interface RouteLog {
   tollFees: number;
   roadFees?: number;
   standFees?: number;
+  turnCollections?: number[];
   commission: number;
   conductorCommission?: number;
   driverCommission?: number;
@@ -83,6 +84,7 @@ export interface Employee {
   busId: string | null;
   assignedBus: string;
   isActive: boolean;
+  hasLogin?: boolean;
   joinedDate: string;
   notes: string;
 }

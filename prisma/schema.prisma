@@ -79,12 +79,14 @@ model DailyRouteLog {
   tollAndLineFees     Float
   roadFees            Float?
   standFees           Float?
+  turnCollections     Float[]  @default([])
   conductorCommission Float
   driverCommission    Float
   kmRun               Float?
   fuelLiters          Float?
   otherExpenses       Float?
   notes               String?
+  submittedByEmployeeId String? @db.ObjectId
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -118,6 +120,7 @@ model Employee {
   name          String
   role          CrewRole
   phone         String?
+  passwordHash  String?
   nic           String?
   licenseNumber String?
   salaryType    SalaryType @default(PER_TURN)

@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import bcrypt from "bcryptjs";
 import { getSessionUser } from "@/lib/auth";
 import { ActionResult } from "@/types";
 import { revalidatePath } from "next/cache";
@@ -252,6 +253,7 @@ export async function getFleetDataAction() {
           tollFees: l.tollAndLineFees,
           roadFees: l.roadFees ?? l.tollAndLineFees,
           standFees: l.standFees ?? 0,
+          turnCollections: l.turnCollections ?? [],
           commission: l.conductorCommission + l.driverCommission,
           conductorCommission: l.conductorCommission,
           driverCommission: l.driverCommission,
@@ -303,6 +305,7 @@ export async function getFleetDataAction() {
           busId: e.busId,
           assignedBus: e.bus ? e.bus.registrationNumber : "Unassigned",
           isActive: e.isActive,
+          hasLogin: Boolean(e.passwordHash),
           joinedDate: dayStr(e.joinedDate),
           notes: e.notes ?? "",
         })),
@@ -795,6 +798,7 @@ export interface EmployeeInput {
   name: string;
   role: "DRIVER" | "CONDUCTOR";
   phone?: string;
+  password?: string;
   nic?: string;
   licenseNumber?: string;
   salaryType: "PER_TURN" | "DAILY" | "MONTHLY";
@@ -806,7 +810,7 @@ export interface EmployeeInput {
   notes?: string;
 }
 
-function employeeData(input: EmployeeInput) {
+async function employeeData(input: EmployeeInput, excludeId?: string) {
   const name = (input.name || "").trim();
   if (!name) throw new Error("Employee name is required.");
   if (input.role !== "DRIVER" && input.role !== "CONDUCTOR") throw new Error("Invalid employee role.");
@@ -816,10 +820,37 @@ function employeeData(input: EmployeeInput) {
   const baseSalary = num(input.baseSalary);
   const fullTurnBonus = Math.max(0, num(input.fullTurnBonus));
   if (baseSalary < 0) throw new Error("Base salary / wage cannot be negative.");
+
+  const phone = optStr(input.phone);
+  const rawPassword = (input.password || "").trim();
+  let passwordHash: string | undefined;
+
+  if (rawPassword) {
+    if (!phone) {
+      throw new Error("Mobile number is required to set a login password.");
+    }
+    if (rawPassword.length < 4) {
+      throw new Error("Login password must be at least 4 characters.");
+    }
+    const normalized = phone.replace(/[\s\-()]/g, "");
+    const others = await prisma.employee.findMany({
+      where: {
+        passwordHash: { not: null },
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true, phone: true },
+    });
+    if (others.some((o) => (o.phone || "").replace(/[\s\-()]/g, "") === normalized)) {
+      throw new Error("Another staff member already uses this mobile number for login.");
+    }
+    passwordHash = await bcrypt.hash(rawPassword, 10);
+  }
+
   return {
     name,
     role: input.role,
-    phone: optStr(input.phone),
+    phone,
+    ...(passwordHash ? { passwordHash } : {}),
     nic: optStr(input.nic),
     licenseNumber: optStr(input.licenseNumber),
     salaryType: input.salaryType,
@@ -835,7 +866,8 @@ function employeeData(input: EmployeeInput) {
 export async function addEmployeeAction(input: EmployeeInput): Promise<ActionResult<{ id: string }>> {
   try {
     await requireUser();
-    const emp = await prisma.employee.create({ data: employeeData(input) });
+    const data = await employeeData(input);
+    const emp = await prisma.employee.create({ data });
     revalidatePath("/");
     return { success: true, data: { id: emp.id } };
   } catch (error) {
@@ -849,7 +881,8 @@ export async function updateEmployeeAction(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     await requireUser();
-    await prisma.employee.update({ where: { id }, data: employeeData(input) });
+    const data = await employeeData(input, id);
+    await prisma.employee.update({ where: { id }, data });
     revalidatePath("/");
     return { success: true, data: { id } };
   } catch (error) {
@@ -1257,6 +1290,149 @@ export async function generateSampleHistoryAction(): Promise<ActionResult<string
 
     revalidatePath("/");
     return { success: true, data: "Successfully generated 14-day history in LKR!" };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// ============================================================================
+// DRIVER / CONDUCTOR RECEIPT PORTAL ACTIONS (ASSIGNED BUS ONLY)
+// ============================================================================
+export async function getStaffPortalDataAction() {
+  try {
+    const user = await requireUser();
+    const empId = user.employeeId || user.id;
+    const emp = await prisma.employee.findUnique({
+      where: { id: empId },
+      include: { bus: true },
+    });
+    if (!emp || !emp.isActive) {
+      return { success: false as const, error: "Staff account not found or inactive." };
+    }
+
+    const logs = emp.busId
+      ? await prisma.dailyRouteLog.findMany({
+          where: { busId: emp.busId },
+          orderBy: { date: "desc" },
+          take: 60,
+        })
+      : [];
+
+    return {
+      success: true as const,
+      data: {
+        employee: {
+          id: emp.id,
+          name: emp.name,
+          role: emp.role,
+          phone: emp.phone ?? "",
+        },
+        bus: emp.bus
+          ? {
+              id: emp.bus.id,
+              regNumber: emp.bus.registrationNumber,
+              route: emp.bus.routeName,
+              turnsPerDay: emp.bus.turnsPerDay ?? 2,
+            }
+          : null,
+        receipts: logs.map((l) => ({
+          id: l.id,
+          date: dayStr(l.date),
+          turnCollections:
+            l.turnCollections && l.turnCollections.length > 0
+              ? l.turnCollections
+              : [l.morningCollection + l.eveningCollection].filter((v) => v > 0),
+          totalCollection: l.morningCollection + l.eveningCollection,
+          fuelCost: l.fuelCost,
+          driverPay: l.driverCommission,
+          conductorPay: l.conductorCommission,
+          standFees: l.standFees ?? 0,
+          roadFees: l.roadFees ?? l.tollAndLineFees,
+          otherExpenses: l.otherExpenses ?? 0,
+          notes: l.notes ?? "",
+        })),
+      },
+    };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export interface StaffReceiptInput {
+  date: string;
+  turnCollections: number[];
+  fuelCost: number;
+  driverPay: number;
+  conductorPay: number;
+  standFees: number;
+  roadFees: number;
+  otherExpenses: number;
+  notes?: string;
+}
+
+export async function saveStaffReceiptAction(
+  input: StaffReceiptInput
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const user = await requireUser();
+    const empId = user.employeeId || user.id;
+    const emp = await prisma.employee.findUnique({
+      where: { id: empId },
+      include: { bus: true },
+    });
+    if (!emp || !emp.isActive) {
+      return { success: false, error: "Staff account not found or inactive." };
+    }
+    if (!emp.busId || !emp.bus) {
+      return { success: false, error: "No bus assigned to your account. Ask the owner to assign a bus." };
+    }
+
+    const turns = (input.turnCollections || []).map((v) => Math.max(0, num(v)));
+    const totalCollection = Number(turns.reduce((s, v) => s + v, 0).toFixed(2));
+    const fuelCost = Math.max(0, num(input.fuelCost));
+    const driverPay = Math.max(0, num(input.driverPay));
+    const conductorPay = Math.max(0, num(input.conductorPay));
+    const standFees = Math.max(0, num(input.standFees));
+    const roadFees = Math.max(0, num(input.roadFees));
+    const otherExpenses = Math.max(0, num(input.otherExpenses));
+    const tollAndLineFees = Number((roadFees + standFees).toFixed(2));
+    const date = toDayDate(input.date);
+
+    const data = {
+      routeName: emp.bus.routeName,
+      morningCollection: totalCollection,
+      eveningCollection: 0,
+      turnCollections: turns,
+      fuelCost,
+      driverCommission: driverPay,
+      conductorCommission: conductorPay,
+      standFees,
+      roadFees,
+      tollAndLineFees,
+      otherExpenses,
+      notes: optStr(input.notes),
+      submittedByEmployeeId: emp.id,
+    };
+
+    const existing = await prisma.dailyRouteLog.findUnique({
+      where: { busId_date: { busId: emp.busId, date } },
+    });
+
+    if (existing) {
+      await prisma.dailyRouteLog.update({ where: { id: existing.id }, data });
+      revalidatePath("/");
+      return { success: true, data: { id: existing.id } };
+    }
+
+    const created = await prisma.dailyRouteLog.create({
+      data: {
+        ...data,
+        busId: emp.busId,
+        date,
+      },
+    });
+    revalidatePath("/");
+    return { success: true, data: { id: created.id } };
   } catch (error) {
     return fail(error);
   }

@@ -12,30 +12,72 @@ import {
 import { ActionResult } from "@/types";
 
 export async function loginAction(
-  email: string,
+  identifier: string,
   password: string
 ): Promise<ActionResult<SessionUser>> {
   try {
     await ensureDefaultUsers();
-
-    const user = await prisma.user.findUnique({
-      where: { email: email.trim().toLowerCase() },
-    });
-
-    if (!user) {
-      return { success: false, error: "Invalid email or password." };
+    const raw = (identifier || "").trim();
+    if (!raw || !password) {
+      return { success: false, error: "Enter your mobile number / email and password." };
     }
 
-    const isValid = await bcrypt.compare(password, user.passwordHash);
+    if (raw.includes("@")) {
+      const user = await prisma.user.findUnique({
+        where: { email: raw.toLowerCase() },
+      });
+
+      if (!user) {
+        return { success: false, error: "Invalid email or password." };
+      }
+
+      const isValid = await bcrypt.compare(password, user.passwordHash);
+      if (!isValid) {
+        return { success: false, error: "Invalid email or password." };
+      }
+
+      const sessionUser: SessionUser = {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        userType: "ADMIN",
+      };
+
+      await setSessionCookie(sessionUser);
+      return { success: true, data: sessionUser };
+    }
+
+    // Staff login via Mobile Number
+    const normalizedPhone = raw.replace(/[\s\-()]/g, "");
+    const staffCandidates = await prisma.employee.findMany({
+      where: {
+        isActive: true,
+        passwordHash: { not: null },
+      },
+    });
+    const emp = staffCandidates.find(
+      (e) => (e.phone || "").replace(/[\s\-()]/g, "") === normalizedPhone
+    );
+
+    if (!emp || !emp.passwordHash) {
+      return { success: false, error: "Invalid mobile number or password." };
+    }
+
+    const isValid = await bcrypt.compare(password, emp.passwordHash);
     if (!isValid) {
-      return { success: false, error: "Invalid email or password." };
+      return { success: false, error: "Invalid mobile number or password." };
     }
 
     const sessionUser: SessionUser = {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
+      id: emp.id,
+      name: emp.name,
+      email: emp.phone || "",
+      role: "DISPATCH_SUPERVISOR",
+      userType: "STAFF",
+      employeeId: emp.id,
+      assignedBusId: emp.busId,
+      crewRole: emp.role,
     };
 
     await setSessionCookie(sessionUser);

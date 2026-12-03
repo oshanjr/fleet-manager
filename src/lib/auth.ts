@@ -15,6 +15,10 @@ export interface SessionUser {
   name: string;
   email: string;
   role: Role;
+  userType?: "ADMIN" | "STAFF";
+  employeeId?: string;
+  assignedBusId?: string | null;
+  crewRole?: "DRIVER" | "CONDUCTOR";
 }
 
 export async function createSessionToken(user: SessionUser): Promise<string> {
@@ -23,6 +27,10 @@ export async function createSessionToken(user: SessionUser): Promise<string> {
     name: user.name,
     email: user.email,
     role: user.role,
+    userType: user.userType ?? "ADMIN",
+    employeeId: user.employeeId,
+    assignedBusId: user.assignedBusId ?? null,
+    crewRole: user.crewRole,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -38,6 +46,10 @@ export async function verifySessionToken(token: string): Promise<SessionUser | n
       name: payload.name as string,
       email: payload.email as string,
       role: payload.role as Role,
+      userType: (payload.userType as "ADMIN" | "STAFF") || "ADMIN",
+      employeeId: payload.employeeId as string | undefined,
+      assignedBusId: (payload.assignedBusId as string | null | undefined) ?? null,
+      crewRole: payload.crewRole as "DRIVER" | "CONDUCTOR" | undefined,
     };
   } catch {
     return null;

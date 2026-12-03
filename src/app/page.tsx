@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { getSessionUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import FleetDashboardClient from "./dashboard-client";
+import StaffReceiptPortal from "./components/staff-receipt-portal";
 
 // Opt out of instant UI validation for this authenticated root route
 export const instant = false;
@@ -12,6 +13,10 @@ async function DashboardGate() {
   // If not authenticated, redirect to login page
   if (!user) {
     redirect("/login");
+  }
+
+  if (user.userType === "STAFF") {
+    return <StaffReceiptPortal initialUser={user} />;
   }
 
   // Once authenticated, render the full Fleet Operations dashboard

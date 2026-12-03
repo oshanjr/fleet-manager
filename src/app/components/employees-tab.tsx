@@ -64,6 +64,7 @@ export default function EmployeesTab({
     name: "",
     role: "DRIVER" as "DRIVER" | "CONDUCTOR",
     phone: "",
+    password: "",
     nic: "",
     licenseNumber: "",
     salaryType: "PER_TURN" as "PER_TURN" | "DAILY" | "MONTHLY",
@@ -325,6 +326,7 @@ export default function EmployeesTab({
       name: "",
       role: "DRIVER",
       phone: "",
+      password: "",
       nic: "",
       licenseNumber: "",
       salaryType: "PER_TURN",
@@ -346,6 +348,7 @@ export default function EmployeesTab({
       name: emp.name,
       role: emp.role,
       phone: emp.phone,
+      password: "",
       nic: emp.nic,
       licenseNumber: emp.licenseNumber,
       salaryType: emp.salaryType,
@@ -367,6 +370,7 @@ export default function EmployeesTab({
       name: empForm.name,
       role: empForm.role,
       phone: empForm.phone,
+      password: empForm.password || undefined,
       nic: empForm.nic,
       licenseNumber: empForm.licenseNumber,
       salaryType: empForm.salaryType,
@@ -408,6 +412,7 @@ export default function EmployeesTab({
       name: emp.name,
       role: emp.role,
       phone: emp.phone,
+      password: "",
       nic: emp.nic,
       licenseNumber: emp.licenseNumber,
       salaryType: emp.salaryType,
@@ -862,6 +867,11 @@ export default function EmployeesTab({
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
                             <span className="font-semibold text-white">{emp.name}</span>
+                            {emp.hasLogin && (
+                              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300" title="Can sign in with mobile number">
+                                🔑 Login
+                              </span>
+                            )}
                             {!emp.isActive && (
                               <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
                                 Inactive
@@ -1670,7 +1680,7 @@ export default function EmployeesTab({
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs text-slate-400">Phone Number</label>
+                  <label className="text-xs text-slate-400">Mobile Number (Login ID)</label>
                   <input
                     value={empForm.phone}
                     onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })}
@@ -1678,6 +1688,19 @@ export default function EmployeesTab({
                     placeholder="0771234567"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-400">
+                  Login Password {editingEmp?.hasLogin ? "(leave blank to keep current)" : "(optional — lets staff log in)"}
+                </label>
+                <input
+                  type="password"
+                  value={empForm.password}
+                  onChange={(e) => setEmpForm({ ...empForm, password: e.target.value })}
+                  className={inputCls}
+                  placeholder={editingEmp?.hasLogin ? "••••••" : "Enter password (min 4 chars)"}
+                />
               </div>
 
               <div className="grid grid-cols-3 gap-3">

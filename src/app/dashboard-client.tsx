@@ -106,6 +106,7 @@ export default function FleetDashboardClient({
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [expenseCategories, setExpenseCategories] = useState<string[]>([...EXPENSE_CATEGORIES]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -998,30 +999,35 @@ export default function FleetDashboardClient({
     },
   ] as const;
 
-  const renderNavItems = (onSelect?: () => void) => (
-    <nav className="flex-1 space-y-5 px-3 py-4 overflow-y-auto">
+  const renderNavItems = (onSelect?: () => void, collapsed = false) => (
+    <nav className="flex-1 space-y-4 px-2.5 py-3 overflow-y-auto">
       {navSections.map((section) => (
         <div key={section.title} className="space-y-1">
-          <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            {section.title}
-          </div>
+          {!collapsed && (
+            <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              {section.title}
+            </div>
+          )}
           {section.items.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
+                title={item.label}
                 onClick={() => {
                   navigateTo(item.id);
                   onSelect?.();
                 }}
-                className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm md:text-xs font-semibold transition-all ${
+                className={`w-full flex items-center ${
+                  collapsed ? "justify-center px-2 py-3" : "gap-3 px-3.5 py-3"
+                } rounded-xl text-left text-sm md:text-xs font-semibold transition-all ${
                   active
                     ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 shadow-sm"
                     : "border border-transparent text-slate-400 hover:text-slate-100 hover:bg-slate-800/60"
                 }`}
               >
                 <span className="text-base leading-none">{item.icon}</span>
-                <span className="truncate">{item.label}</span>
+                {!collapsed && <span className="truncate">{item.label}</span>}
               </button>
             );
           })}
@@ -1044,6 +1050,21 @@ export default function FleetDashboardClient({
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((c) => !c)}
+              className="hidden md:inline-flex rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:bg-slate-700 hover:text-white transition-colors"
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                {sidebarCollapsed ? (
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+                ) : (
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+                )}
               </svg>
             </button>
             <div className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 text-slate-950 font-black shadow-lg shadow-amber-500/20">
@@ -1116,8 +1137,25 @@ export default function FleetDashboardClient({
       {/* Body: Tablet/Desktop Sidebar + Main Content */}
       <div className="flex flex-1">
         {/* Tablet & Desktop Sidebar */}
-        <aside className="no-print hidden md:flex md:w-56 lg:w-64 md:flex-col md:shrink-0 border-r border-slate-800 bg-slate-900/50 sticky top-[61px] h-[calc(100vh-61px)]">
-          {renderNavItems()}
+        <aside
+          className={`no-print hidden md:flex ${
+            sidebarCollapsed ? "md:w-[72px]" : "md:w-56 lg:w-64"
+          } md:flex-col md:shrink-0 border-r border-slate-800 bg-slate-900/50 sticky top-[61px] h-[calc(100vh-61px)] transition-all duration-200`}
+        >
+          <div className={`flex items-center ${sidebarCollapsed ? "justify-center" : "justify-between"} border-b border-slate-800/80 px-3 py-2`}>
+            {!sidebarCollapsed && (
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Menu</span>
+            )}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((c) => !c)}
+              className="rounded-lg border border-slate-800 bg-slate-950/70 px-2 py-1 text-xs font-semibold text-slate-300 hover:border-amber-500/40 hover:text-amber-400 transition-colors"
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {sidebarCollapsed ? "»" : "«"}
+            </button>
+          </div>
+          {renderNavItems(undefined, sidebarCollapsed)}
         </aside>
 
         {/* Main Content Area */}

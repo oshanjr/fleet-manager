@@ -1142,19 +1142,6 @@ export default function FleetDashboardClient({
             sidebarCollapsed ? "md:w-[72px]" : "md:w-56 lg:w-64"
           } md:flex-col md:shrink-0 border-r border-slate-800 bg-slate-900/50 sticky top-[61px] h-[calc(100vh-61px)] transition-all duration-200`}
         >
-          <div className={`flex items-center ${sidebarCollapsed ? "justify-center" : "justify-between"} border-b border-slate-800/80 px-3 py-2`}>
-            {!sidebarCollapsed && (
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Menu</span>
-            )}
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed((c) => !c)}
-              className="rounded-lg border border-slate-800 bg-slate-950/70 px-2 py-1 text-xs font-semibold text-slate-300 hover:border-amber-500/40 hover:text-amber-400 transition-colors"
-              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            >
-              {sidebarCollapsed ? "»" : "«"}
-            </button>
-          </div>
           {renderNavItems(undefined, sidebarCollapsed)}
         </aside>
 

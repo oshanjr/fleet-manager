@@ -93,8 +93,14 @@ export default function StaffReceiptPortal({ initialUser }: { initialUser: Sessi
     setReceipts(res.data.receipts);
 
     const busId = res.data.bus?.id;
-    const assignedDriver = res.data.drivers.find((d) => d.busId === busId);
-    const assignedConductor = res.data.conductors.find((c) => c.busId === busId);
+    const assignedDriver =
+      (res.data.employee.role === "DRIVER"
+        ? res.data.drivers.find((d) => d.id === res.data.employee.id)
+        : undefined) || res.data.drivers.find((d) => d.busId === busId);
+    const assignedConductor =
+      (res.data.employee.role === "CONDUCTOR"
+        ? res.data.conductors.find((c) => c.id === res.data.employee.id)
+        : undefined) || res.data.conductors.find((c) => c.busId === busId);
 
     const targetLen = Math.max(res.data.bus?.turnsPerDay ?? 6, 2);
     const todayRec = res.data.receipts.find((r) => r.date === date);

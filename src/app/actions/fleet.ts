@@ -1493,16 +1493,21 @@ export async function saveStaffReceiptAction(
       return true;
     };
 
-    // Always resolve the bus's assigned Driver and Conductor on the server (staff cannot override)
+    // Always resolve the bus's assigned Driver and Conductor on the server (staff cannot override).
+    // If the logged-in staff member matches the role on this bus, prefer them directly.
     const [assignedDriver, assignedConductor] = await Promise.all([
-      prisma.employee.findFirst({
-        where: { isActive: true, busId: emp.busId, role: "DRIVER" },
-        orderBy: { updatedAt: "desc" },
-      }),
-      prisma.employee.findFirst({
-        where: { isActive: true, busId: emp.busId, role: "CONDUCTOR" },
-        orderBy: { updatedAt: "desc" },
-      }),
+      emp.role === "DRIVER"
+        ? Promise.resolve(emp)
+        : prisma.employee.findFirst({
+            where: { isActive: true, busId: emp.busId, role: "DRIVER" },
+            orderBy: { updatedAt: "desc" },
+          }),
+      emp.role === "CONDUCTOR"
+        ? Promise.resolve(emp)
+        : prisma.employee.findFirst({
+            where: { isActive: true, busId: emp.busId, role: "CONDUCTOR" },
+            orderBy: { updatedAt: "desc" },
+          }),
     ]);
 
     const syncedDriver = await syncCrewAttendance(assignedDriver?.id, "DRIVER", driverPay);

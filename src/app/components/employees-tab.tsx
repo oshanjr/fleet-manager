@@ -696,6 +696,15 @@ export default function EmployeesTab({
               onChange={(e) => setPeriodMonth(e.target.value)}
               className="bg-transparent text-white focus:outline-none"
             />
+            {periodMonth && (
+              <button
+                type="button"
+                onClick={() => setPeriodMonth("")}
+                className="ml-1 text-[10px] text-amber-400 hover:underline"
+              >
+                All
+              </button>
+            )}
           </div>
         </div>
       </div>
